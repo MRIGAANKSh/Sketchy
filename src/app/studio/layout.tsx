@@ -11,7 +11,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "AgentForge Studio",
+  title: "Sketchy",
   description: "A Beautiful Web-Based AI Agent Skill Builder & Playground",
 };
 
@@ -30,6 +30,7 @@ export default function RootLayout({
         <ThemeProvider
           attribute="class"
           defaultTheme="light"
+          forcedTheme="light"
           enableSystem
           disableTransitionOnChange
         >
