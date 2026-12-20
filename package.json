@@ -61,6 +61,7 @@
     "@base-ui/react": "^1.6.0",
     "@monaco-editor/react": "^4.7.0",
     "@phosphor-icons/react": "^2.1.10",
+    "@vercel/analytics": "^2.0.1",
     "@xyflow/react": "^12.11.2",
     "ai": "^7.0.31",
     "class-variance-authority": "^0.7.1",
