@@ -55,4 +55,6 @@ config.bat
 # Security blocklist
 api.js
 *.orc
-
+# Environment variables - NEVER COMMIT SECRETS
+!.env.example
+env
