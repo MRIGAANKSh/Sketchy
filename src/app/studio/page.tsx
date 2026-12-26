@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { FlowBuilder } from "@/components/flow-builder";
 import { PropertiesPanel } from "@/components/properties-panel";
 import { Sidebar } from "@/components/sidebar";
@@ -9,6 +9,8 @@ import { useFlowStore } from "@/store/flow-store";
 import { ExportModal } from "@/components/export-modal";
 import { SettingsModal } from "@/components/settings-modal";
 import { RunModal } from "@/components/run-modal";
+import { WorkflowHistory } from "@/components/workflow-history";
+
 import {
   Download,
   Play,
@@ -25,6 +27,9 @@ export default function Home() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRunModalOpen, setIsRunModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [workflowName, setWorkflowName] = useState("My Workflow");
+
   const [activeView, setActiveView] = useState("canvas");
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
   const [isPropertiesOpen, setIsPropertiesOpen] = useState(false);
@@ -47,10 +52,131 @@ export default function Home() {
     }
   }, [selectedNode]);
 
-  const handleSave = () => {
-    setToastMessage("Saved to LocalStorage!");
-    setTimeout(() => setToastMessage(""), 3000);
+  const [savedWorkflowId, setSavedWorkflowId] = useState<string | null>(null);
+
+  const handleSave = async () => {
+    if (isSaving) return;
+
+    setIsSaving(true);
+
+    try {
+      let name = workflowName;
+
+      // Ask for a name when saving a new workflow for the first time.
+      if (!savedWorkflowId) {
+        const enteredName = window.prompt("Enter workflow name:", workflowName);
+
+        if (!enteredName?.trim()) {
+          setIsSaving(false);
+          return;
+        }
+
+        name = enteredName.trim();
+        setWorkflowName(name);
+      }
+
+      const response = await fetch(
+        savedWorkflowId
+          ? `/api/workflows/${savedWorkflowId}`
+          : "/api/workflows",
+        {
+          method: savedWorkflowId ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            workflow_json: {
+              nodes,
+              edges,
+            },
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || data.message || "Failed to save workflow");
+      }
+
+      if (!savedWorkflowId && data.workflow?.id) {
+        setSavedWorkflowId(data.workflow.id);
+      }
+
+      setToastMessage("Workflow saved to Supabase!");
+
+    } catch (error) {
+      console.error("Workflow save error:", error);
+      setToastMessage(
+        error instanceof Error ? error.message : "Failed to save workflow"
+      );
+    } finally {
+      setIsSaving(false);
+      setTimeout(() => setToastMessage(""), 3000);
+    }
   };
+
+  const handleLoadWorkflow = async (workflow: {
+  id: string;
+  name: string;
+  workflow_json: {
+    nodes: any[];
+    edges: any[];
+  };
+}) => {
+  try {
+    const response = await fetch(`/api/workflows/${workflow.id}`);
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to load workflow");
+    }
+
+    const savedWorkflow = data.workflow;
+
+    if (
+      !savedWorkflow?.workflow_json ||
+      !Array.isArray(savedWorkflow.workflow_json.nodes) ||
+      !Array.isArray(savedWorkflow.workflow_json.edges)
+    ) {
+      throw new Error("Invalid workflow data");
+    }
+
+    loadGraph(savedWorkflow.workflow_json);
+
+    setSavedWorkflowId(savedWorkflow.id);
+    setWorkflowName(savedWorkflow.name);
+    setActiveView("canvas");
+    setToastMessage("Workflow loaded successfully!");
+  } catch (error) {
+    console.error("Workflow loading error:", error);
+
+    setToastMessage(
+      error instanceof Error ? error.message : "Failed to load workflow"
+    );
+  }
+
+  setTimeout(() => setToastMessage(""), 3000);
+};
+
+  useEffect(() => {
+  fetch("/api/user/sync", {
+    method: "POST",
+  })
+    .then(async (response) => {
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Profile sync failed");
+      }
+
+      console.log("User profile synced:", data.profile);
+    })
+    .catch((error) => {
+      console.error("User profile sync failed:", error);
+    });
+}, []);
 
   const handleExportJson = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ nodes, edges }, null, 2));
@@ -343,11 +469,13 @@ export default function Home() {
             </button>
             <button
               onClick={handleSave}
+              disabled={isSaving}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium
-                bg-card text-foreground border border-warm-border hover:bg-muted/40 transition-all shadow-sm"
+    bg-card text-foreground border border-warm-border hover:bg-muted/40 transition-all
+    disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Save className="h-3.5 w-3.5" />
-              Save
+              {isSaving ? "Saving..." : "Save"}
             </button>
             <button
               onClick={() => setIsPropertiesOpen((v) => !v)}
@@ -379,18 +507,24 @@ export default function Home() {
         </header>
 
         {/* Canvas Area */}
-        <div className="flex-1 relative mx-3 mb-3 rounded-2xl overflow-hidden bg-card border border-warm-border shadow-sm">
-          <FlowBuilder />
+        {/* Main Workspace */}
+<div className="flex-1 min-h-0 relative mx-3 mb-3 rounded-2xl overflow-hidden bg-card border border-warm-border shadow-sm">
+  {activeView === "canvas" ? (
+    <>
+      <FlowBuilder />
 
-          {/* Console (floating at bottom) */}
-          <ConsolePanel
-            isOpen={isConsoleOpen}
-            onClose={() => setIsConsoleOpen(false)}
-            completion={completion}
-            error={error}
-            isLoading={isLoading}
-          />
-        </div>
+      <ConsolePanel
+        isOpen={isConsoleOpen}
+        onClose={() => setIsConsoleOpen(false)}
+        completion={completion}
+        error={error}
+        isLoading={isLoading}
+      />
+    </>
+  ) : (
+    <WorkflowHistory onLoadWorkflow={handleLoadWorkflow} />
+  )}
+</div>
       </div>
 
       {/* Properties Panel (slide-out from right) */}

@@ -155,7 +155,6 @@ export function Sidebar({
           label="History"
           active={activeView === 'history'}
           onClick={() => onViewChange('history')}
-          badge="Soon"
         />
 
         <div className="mx-2 my-4 h-px bg-sidebar-border/50" />
